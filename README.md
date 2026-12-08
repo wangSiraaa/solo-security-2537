@@ -7,7 +7,7 @@
 处理。
 
 - 纯标准库实现（Python 3.11），无第三方依赖。
-- 34 个单元/回归测试；一个可复跑的演示与证明脚本。
+- 55 个单元/回归测试；可复跑的演示、证明脚本，以及跨期目录检索证明。
 
 ## 一分钟上手
 
@@ -140,16 +140,54 @@ reading_room/
   routing.py  基于已交付通道的 Dijkstra；单向、楼梯、无障碍模式
   reader.py   离线翻阅/选择/打印（文本与 HTML）
   browse.py   生成整套离线 HTML 读本（相对链接、本地图片）
-  fixtures.py 确定性素材生成（含“同貌异主”图与缺失图）
-  cli.py      import / browse / print / bases 入口
+  catalog.py  跨期目录检索：版本化片段、读者资格、单套语料就地重建、会话页号
+  fixtures.py 确定性素材生成（含“同貌异主”图、缺失图、跨期检索素材）
+  cli.py      import / browse / print / bases / search 入口
 tools/
   demo.py     一键实况演示（写出可检查的产物）
   proof.py    纯文本证明报告
+  catalog_proof.py  跨期目录检索的可核查证明报告
 tests/
   test_reading_room.py  34 个测试
+  test_catalog.py       跨期目录检索的 21 个测试
 fixtures/      生成的 wire 邮箱 JSON（含修订地图变体）
 supply_station/assets/  本地供图站文件
 ```
+
+## 跨期目录检索（`reading_room/catalog.py`）
+
+在封存版之上，馆员另做一套**跨期目录查找**：发布者把已封存的正文与插图说明
+（“实际落地的正文和插图说明”）判成带版本的可检索片段，并可为**单条说明**单独
+更改开放范围（`public` / `restricted`），其余经许可页继续可查。检索服务只消费
+这批证据，并自己维护读者资格、索引兼容与页号：
+
+- **开放事实与读者资格分离**：片段带 `scope`；读者带 `tier`（guest/member/
+  librarian）与逐信许可 `(letter_id, scope)`。二者同时满足才可见——给 guest 一张
+  受限许可也看不到受限片段。
+- **同名来信不留痕**：未获准者从结果条数（`total`）、自动补全（`suggest`）、
+  空白页（越界页只是普通空页）与结果顺序上都得不到任何线索；`view()` 对“隐藏”
+  与“不存在”抛出同一个 `NotFound`，无法区分。测试 `NoLeakTests` 用“有／无同名
+  受限来信”两套语料对照，断言对外结果逐项相同。
+- **单套全量语料、就地重建**：`Catalog.corpus_slots()` 恒为 1；`rebuild()` 就地
+  改范围、版本 +1，不另占第二套检索空间。
+- **老会话跨班会**：`SearchSession` 选定的办法是“当前请求下核可显示结果并维持
+  翻页”——已看过的页冻结（照旧返回），未看过的后继页按**当前范围**重新定位，
+  新查询立即采用新范围，已展示过的段落仍对本会话可查看；`pending_rebuild()`
+  标记语料已前进。测试 `SessionShiftTests` 与 `tools/catalog_proof.py` 固化这些。
+
+命令行（跨期合并同一套语料，按读者资格过滤）：
+
+```bash
+python3 -m reading_room.cli search --edition work/edition --edition work/edition_iss1421 \
+    --tier member --public-letter letter_a --public-letter letter_b \
+    --query 江畔会堂 --page 1 --page-size 10
+python3 -m tools.catalog_proof      # 可核查的跨期目录证明报告
+python3 -m unittest tests.test_catalog -v
+```
+
+片段只由**落地文本**生成（正文、插图说明/注释、随信地图说明、公共图说明），
+绝不使用图像像素，也绝不请求任何 `/sub/` 地址；封存时“按路径去重、订户命名
+空间零请求”的既有保证不变。
 
 ## 已知取舍
 

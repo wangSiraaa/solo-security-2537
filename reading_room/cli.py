@@ -7,8 +7,10 @@ Subcommands
 ``browse``   Print the (offline) contents of a sealed letter.
 ``print``    Sign out and print entry guidance for a selected event.
 ``bases``    Show which delivered route bases can sign guidance for an event.
+``search``   Cross-period catalogue search (filtered by reader entitlement).
 
-No ``browse``/``print``/``bases`` invocation contacts the network.
+No ``browse``/``print``/``bases`` invocation contacts the network; ``search``
+operates purely on already-sealed local editions.
 """
 
 from __future__ import annotations
@@ -20,6 +22,11 @@ from pathlib import Path
 
 from . import routing
 from .edition import load_edition, seal_issue
+from .catalog import (
+    Catalog,
+    SearchService,
+    make_reader,
+)
 from .reader import (
     ReaderError,
     available_bases,
@@ -90,6 +97,38 @@ def _cmd_bases(args) -> int:
     return 0
 
 
+def _cmd_search(args) -> int:
+    cat = Catalog()
+    for d in args.edition:
+        cat.add_edition(load_edition(d))
+    svc = SearchService(cat)
+    reader = make_reader(
+        args.reader_id,
+        tier=args.tier,
+        public_letters=args.public_letter or (),
+        restricted_letters=args.restricted_letter or (),
+    )
+    if args.suggest:
+        for token in svc.suggest(reader, args.suggest, limit=args.limit):
+            print(token)
+        return 0
+    page = svc.search(reader, args.query, page=args.page, page_size=args.page_size)
+    summary = {
+        "query": page.query, "page": page.page, "total": page.total,
+        "total_pages": page.total_pages, "version": page.version,
+        "results": [
+            {"fragment_id": h.fragment_id, "issue": h.issue,
+             "letter_id": h.letter_id, "title": h.title,
+             "scope": h.scope, "snippet": h.snippet}
+            for h in page.results
+        ],
+    }
+    if args.view:
+        summary["view"] = svc.view(reader, args.view)
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0
+
+
 def _emit(text: str, output: str | None) -> None:
     if output:
         Path(output).write_text(text, encoding="utf-8")
@@ -134,6 +173,24 @@ def build_parser() -> argparse.ArgumentParser:
     pbs.add_argument("--letter", required=True)
     pbs.add_argument("--event", required=True)
     pbs.set_defaults(func=_cmd_bases)
+
+    ps = sub.add_parser("search", help="跨期目录检索（按读者资格过滤）")
+    ps.add_argument("--edition", required=True, action="append",
+                    help="可多次给出：跨期合并进同一套检索语料")
+    ps.add_argument("--reader-id", default="reader")
+    ps.add_argument("--tier", choices=["guest", "member", "librarian"],
+                    default="member")
+    ps.add_argument("--public-letter", action="append", default=None,
+                    help="该读者获准查看的公开信 letter_id（可多次）")
+    ps.add_argument("--restricted-letter", action="append", default=None,
+                    help="该读者获准查看的受限信 letter_id（可多次）")
+    ps.add_argument("--query", default="", help="检索关键词")
+    ps.add_argument("--page", type=int, default=1)
+    ps.add_argument("--page-size", type=int, default=10)
+    ps.add_argument("--suggest", default=None, help="自动补全前缀（改用补全）")
+    ps.add_argument("--limit", type=int, default=8)
+    ps.add_argument("--view", default=None, help="查看某个片段 id 的正文")
+    ps.set_defaults(func=_cmd_search)
     return p
 
 

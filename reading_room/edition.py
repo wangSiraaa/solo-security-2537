@@ -88,6 +88,7 @@ class SealedLetter:
     letter_map: dict | None
     map_description: dict | None
     assets: list[str]  # composite asset keys, in reading order
+    audience: str = "public"
 
     def event(self, event_number: str) -> dict:
         for ev in self.events:
@@ -215,6 +216,15 @@ def seal_issue(
     substitutions: list[dict] = []
 
     def store_bytes(asset, owner, data, provenance, note="", label="") -> SealedAsset:
+        key = asset_key(owner, asset.asset_id)
+        # A letter may reference the same asset id twice (e.g. two letters
+        # sharing a public illustration); the owner::asset_id key must stay
+        # unique, so reuse the already-sealed copy rather than re-writing.
+        existing = sealed_assets.get(key)
+        if existing is not None:
+            if existing.provenance != provenance or existing.sha256 != _sha256(data):
+                raise SealError(f"conflicting re-seal of asset {key!r}")
+            return existing
         ext = _ext_for(asset.media_type)
         local_name = f"{owner.replace('/', '_')}__{asset.asset_id}{ext}"
         local_path = assets_dir / local_name
@@ -317,6 +327,7 @@ def seal_issue(
                 letter_map=letter_map_dict,
                 map_description=map_desc_dict,
                 assets=letter_asset_keys,
+                audience=letter.audience,
             )
         )
 
@@ -418,6 +429,7 @@ def write_edition(edition: Edition, common_map_dict: dict | None = None) -> Path
                 "letter_map": l.letter_map,
                 "map_description": l.map_description,
                 "assets": l.assets,
+                "audience": l.audience,
             }
             for l in edition.letters
         ],
@@ -465,6 +477,7 @@ def load_edition(edition_dir) -> Edition:
             letter_map=l.get("letter_map"),
             map_description=l.get("map_description"),
             assets=l.get("assets", []),
+            audience=l.get("audience", "public"),
         )
         for l in payload["letters"]
     ]

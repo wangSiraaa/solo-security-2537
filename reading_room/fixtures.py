@@ -322,6 +322,125 @@ def write_station(root) -> None:
         disk.write_bytes(data)
 
 
+#: Tokens used by the catalogue fixtures to make search deterministic.
+CATALOG_TOKENS = {
+    "a": "临江步道",
+    "b": "港口码头",
+    "c": "修复装帧",
+    "d": "运河旧档",
+    "hidden": "内部密约",
+    "shared": "本期讲座",
+    # A place name shared by two public communications (and echoed in the
+    # hidden same-title letter, to prove it creates no phantom result slot).
+    "place": "江畔会堂",
+}
+
+
+def _catalog_letter(letter_id, subscriber, title, event_number, event_title,
+                    body_text, audience, alt):
+    """A compact, self-contained letter for cross-period search fixtures."""
+    return {
+        "letter_id": letter_id,
+        "subscriber": subscriber,
+        "title": title,
+        "audience": audience,
+        "body_text": body_text,
+        "arrival_gate": "gate",
+        "events": [
+            {
+                "event_number": event_number,
+                "title": event_title,
+                "venue": "会场（报告厅）",
+                "venue_node": "venue",
+                "note": "",
+            }
+        ],
+        "directions": letter_text_directions(),
+        "assets": [
+            _asset(f"{letter_id}_shared", "public",
+                   url=f"/public/{ISSUE}/shared_illu.png",
+                   role="decor", alt=alt),
+        ],
+    }
+
+
+def catalog_issue_d() -> dict:
+    """A second, later period published as issue ``issue1421``."""
+    toks = CATALOG_TOKENS
+    return {
+        "issue": "issue1421",
+        "node_labels": NODE_LABELS,
+        "common_map": {
+            **_asset("common_map", "public",
+                    url="/public/issue1421/common_map.png", role="map",
+                    alt="后续期公共场馆图"),
+            "description": common_map_description(),
+        },
+        "letters": [
+            _catalog_letter(
+                "letter_e", "读者戊", "讲座通知 · 戊", "E-505", "运河旧档考",
+                f"尊敬的读者戊：现邀请您参加{toks['shared']}。"
+                f"本期将讲述{toks['d']}的来龙去脉。请凭活动号选择场次。",
+                "public", f"{toks['shared']}海报",
+            ),
+        ],
+    }
+
+
+def build_catalog_mailbox(include_restricted: bool = True) -> dict:
+    """A self-contained mailbox tuned for cross-period catalogue search.
+
+    Three publicly published letters (``letter_a``/``b``/``c``) plus, when
+    ``include_restricted`` is true, a **same-title** letter ``letter_d`` whose
+    initial scope is ``restricted``.  Bodies carry distinct tokens so a
+    query's visible result set is easy to assert; ``include_restricted=False``
+    yields the byte-identical public surface for leak comparisons.
+    """
+    toks = CATALOG_TOKENS
+    letters = [
+        _catalog_letter(
+            "letter_a", "读者甲", "讲座通知 · 甲", "A-101", "临江步道设计",
+            f"尊敬的读者甲：现邀请您参加{toks['shared']}，地点在{toks['place']}。"
+            f"本期重点介绍{toks['a']}的无障碍改造。请凭活动号选择场次。",
+            "public", f"{toks['shared']}海报",
+        ),
+        _catalog_letter(
+            "letter_b", "读者乙", "讲座通知 · 乙", "B-202", "港口史话",
+            f"尊敬的读者乙：现邀请您参加{toks['shared']}，地点在{toks['place']}。"
+            f"讲座将谈到{toks['b']}的百年变迁。请凭活动号选择场次。",
+            "public", f"{toks['shared']}海报",
+        ),
+        _catalog_letter(
+            "letter_c", "读者丙", "讲座通知 · 丙", "C-303", "修复装帧入门",
+            f"尊敬的读者丙：现邀请您参加{toks['shared']}。"
+            f"本信仅提供地址与{toks['c']}相关的文字方向。请凭活动号选择场次。",
+            "public", f"{toks['shared']}海报",
+        ),
+    ]
+    if include_restricted:
+        # Same *title* as letter A, but a distinct restricted letter; its
+        # content must never leak to a reader who is not entitled to it.
+        letters.append(
+            _catalog_letter(
+                "letter_d", "读者丁", "讲座通知 · 甲", "D-404", "内部筹备会",
+                f"尊敬的读者丁：{toks['hidden']}，工作会也在{toks['place']}举行，"
+                "仅限内部人员参阅，请勿外传。",
+                "restricted", f"{toks['shared']}海报",
+            )
+        )
+    return {
+        "issue": ISSUE,
+        "node_labels": NODE_LABELS,
+        "common_map": {
+            **_asset("common_map", "public",
+                    url=f"/public/{ISSUE}/common_map.png", role="map",
+                    alt="本期公共场馆图"),
+            "description": common_map_description(),
+        },
+        "letters": letters,
+    }
+
+
 def write_fixtures(fixtures_dir) -> dict[str, Path]:
     """Write mailbox JSON files (base + revised-map variant)."""
     import json

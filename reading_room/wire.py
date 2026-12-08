@@ -114,6 +114,8 @@ class Letter:
     events: list[Event]
     letter_map: AssetRef | None = None
     map_description: RouteDescription | None = None
+    #: Initial open scope assigned by the publication desk at seal time.
+    audience: str = "public"
 
     def event(self, event_number: str) -> Event:
         for ev in self.events:
@@ -284,4 +286,5 @@ def _parse_letter(raw: dict) -> Letter:
         events=events,
         letter_map=letter_map,
         map_description=map_desc,
+        audience=str(raw.get("audience", "public")),
     )
